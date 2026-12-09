@@ -18,7 +18,8 @@ def _config(
         simplified_tags=False,
         path='/results',
         tags=None,
-        links=None):
+        links=None,
+        link_patterns=None):
     config = MagicMock()
     config.get_project_id.return_value = project_id
     config.get_configuration_id.return_value = configuration_id
@@ -30,6 +31,7 @@ def _config(
     config.get_path.return_value = path
     config.get_test_run_tags.return_value = tags
     config.get_test_run_links.return_value = links
+    config.get_link_patterns.return_value = link_patterns or {}
     return config
 
 
@@ -188,11 +190,26 @@ class ImporterLogicTests(unittest.TestCase):
         self.assertEqual(links[0].get_link_type(), LinkType.ISSUE)
         self.assertEqual(links[1].get_link_type(), LinkType.REPOSITORY)
 
-    def test_form_links_invalid_url_raises(self):
+    def test_form_links_invalid_url_skipped(self):
         importer = _importer()
-        with self.assertRaises(Exception) as ctx:
-            importer._Importer__form_links([{'url': 'not-a-url', 'name': 'bad'}])
-        self.assertIn('wrong URL', str(ctx.exception))
+        links = importer._Importer__form_links([{'url': 'not-a-url', 'name': 'bad'}])
+        self.assertEqual(links, [])
+
+    def test_form_links_short_id_with_patterns(self):
+        importer = _importer(link_patterns={
+            'issue': 'https://jira.example/browse/{}',
+            'tms': 'https://tms.example/workItems/{}',
+        })
+        links = importer._Importer__form_links([
+            {'url': 'BUG-88', 'name': 'bug', 'type': 'issue'},
+            {'url': 'TESTIT-201', 'name': 'case', 'type': 'tms'},
+        ])
+
+        self.assertEqual(len(links), 2)
+        self.assertEqual(links[0].get_url(), 'https://jira.example/browse/BUG-88')
+        self.assertEqual(links[0].get_link_type(), LinkType.ISSUE)
+        self.assertEqual(links[1].get_url(), 'https://tms.example/workItems/TESTIT-201')
+        self.assertEqual(links[1].get_title(), 'case')
 
     def test_parse_xml_unwraps_list_and_single(self):
         importer = _importer()
