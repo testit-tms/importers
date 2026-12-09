@@ -211,6 +211,38 @@ class ImporterLogicTests(unittest.TestCase):
         self.assertEqual(links[1].get_url(), 'https://tms.example/workItems/TESTIT-201')
         self.assertEqual(links[1].get_title(), 'case')
 
+    def test_form_links_empty_or_none(self):
+        importer = _importer()
+        self.assertEqual(importer._Importer__form_links(None), [])
+        self.assertEqual(importer._Importer__form_links([]), [])
+
+    def test_form_links_keeps_valid_skips_unresolved(self):
+        importer = _importer(link_patterns={
+            'issue': 'https://jira.example/browse/{}',
+        })
+        links = importer._Importer__form_links([
+            {'url': 'BUG-88', 'name': 'bug', 'type': 'issue'},
+            {'url': 'TESTIT-201', 'name': 'case', 'type': 'tms'},
+            {'url': 'https://docs.example/ok', 'name': 'docs', 'type': 'related'},
+            {'name': 'no-url'},
+        ])
+
+        self.assertEqual(len(links), 2)
+        self.assertEqual(links[0].get_url(), 'https://jira.example/browse/BUG-88')
+        self.assertEqual(links[1].get_url(), 'https://docs.example/ok')
+        self.assertEqual(links[1].get_link_type(), LinkType.RELATED)
+
+    def test_form_links_unknown_type_keeps_url_without_link_type(self):
+        importer = _importer()
+        links = importer._Importer__form_links([
+            {'url': 'https://example.com/tms/1', 'name': 'case', 'type': 'tms'},
+        ])
+
+        self.assertEqual(len(links), 1)
+        self.assertEqual(links[0].get_url(), 'https://example.com/tms/1')
+        self.assertEqual(links[0].get_title(), 'case')
+        self.assertIsNone(links[0].get_link_type())
+
     def test_parse_xml_unwraps_list_and_single(self):
         importer = _importer()
 
