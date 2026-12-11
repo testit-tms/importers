@@ -113,6 +113,31 @@ export TMS_TEST_RUN_LINKS='[{"url":"https://gitlab.example.com/.../jobs/12345","
 testit --resultsdir allure-results
 ```
 
+### Allure link patterns (short IDs)
+
+`@allure.issue("BUG-88")` / `@allure.testcase("TESTIT-201")` store short IDs in `links[].url`. The importer expands them via Allure-compatible patterns (`{}` placeholder).
+
+| Source | Option |
+|--------|--------|
+| CLI | `--linkpatterns` / `-lp` |
+| Env | `TMS_LINK_PATTERNS` |
+| `connection_config.ini` `[testit]` | `linkPatterns` |
+| Auto | `allure.properties` next to / parent of `--resultsdir` (`allure.link.<type>.pattern`) |
+
+Priority: env / CLI / ini override `allure.properties`. Unresolved short IDs are skipped with a warning (import continues).
+
+```bash
+testit --resultsdir allure-results \
+  --linkpatterns '{"issue":"https://jira.example/browse/{}","tms":"https://tms.example/workItems/{}"}'
+```
+
+Or via `allure.properties`:
+
+```properties
+allure.link.issue.pattern=https://jira.example/browse/{}
+allure.link.tms.pattern=https://tms.example/workItems/{}
+```
+
 # Contributing
 
 You can help to develop the project. Any contributions are **greatly appreciated**.

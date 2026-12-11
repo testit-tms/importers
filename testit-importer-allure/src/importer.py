@@ -1,7 +1,6 @@
 """The module provides functionality for importing result to TMS"""
 import logging
 import os
-import re
 import dataclasses
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -10,6 +9,7 @@ from adapters_api.model.attachment_put_model import AttachmentPutModel
 
 from .apiclient import ApiClient
 from .configurator import Configurator
+from .link_patterns import resolve_link_url
 from .models.status_type import StatusType
 from .parser import Parser
 from .converter import Converter
@@ -36,6 +36,7 @@ class Importer:
         self.__path_to_results = config.get_path()
         self.__test_run_tags = config.get_test_run_tags()
         self.__test_run_links = config.get_test_run_links()
+        self.__link_patterns = config.get_link_patterns() or {}
 
     def send_result(self) -> int:
         """Function imports result to TMS."""
@@ -338,21 +339,25 @@ class Importer:
 
         return data, prefix
 
-    @staticmethod
-    def __form_links(allure_links):
+    def __form_links(self, allure_links):
         links = []
 
         if allure_links:
             for allure_link in allure_links:
-                link = Link()
+                resolved_url = resolve_link_url(
+                    allure_link.get('url'),
+                    allure_link.get('type'),
+                    self.__link_patterns,
+                )
+                if not resolved_url:
+                    logging.warning(
+                        'Skipping link with wrong URL or no URL: %s',
+                        allure_link,
+                    )
+                    continue
 
-                if 'url' in allure_link and re.fullmatch(
-                        r"^(ht|f)tp(s?)\:\/\/[0-9a-zA-Z]([-.\w]*[0-9a-zA-Z])*(:(0-9)*)*(\/?)"
-                        r"([a-zA-Z0-9\-\.\?\,\'\/\\\+&amp;%\$#_]*)?$",
-                        allure_link['url']):
-                    link.set_url(allure_link['url'])
-                else:
-                    raise Exception('Some links have the wrong URL or no URL!')
+                link = Link()
+                link.set_url(resolved_url)
 
                 if 'type' in allure_link and allure_link['type'].title() in (
                         LinkType.RELATED,

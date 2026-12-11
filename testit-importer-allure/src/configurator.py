@@ -5,6 +5,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
+from .link_patterns import load_allure_properties_patterns, parse_link_patterns
 from .test_run_meta import parse_links, parse_tags
 
 CONFIG_SECTION = 'testit'
@@ -15,6 +16,7 @@ CONFIG_CONFIGURATION_ID = 'configurationID'
 CONFIG_CERT_VALIDATION = 'certValidation'
 CONFIG_TEST_RUN_TAGS = 'testRunTags'
 CONFIG_TEST_RUN_LINKS = 'testRunLinks'
+CONFIG_LINK_PATTERNS = 'linkPatterns'
 CONFIG_NAME = 'connection_config.ini'
 ALLURE_IGNORE_PACKAGE_NAME = 'ignorePackageName'
 CONFIG_INCLUDE_RERUNS = 'includeReruns'
@@ -42,13 +44,16 @@ class Configurator:
     specified_testrun_name = None
     test_run_tags: Optional[List[str]] = None
     test_run_links: Optional[List[Dict[str, Any]]] = None
+    link_patterns: Dict[str, str]
 
     def __init__(self):
+        self.link_patterns = {}
         self.__set_config()
         self.__set_parser()
         self.__parse_args()
         self.__load_env_properties()
         self.__resolve_test_run_meta()
+        self.__resolve_link_patterns()
 
     def get_path(self):
         """Function returns path of result files."""
@@ -100,6 +105,10 @@ class Configurator:
     def get_test_run_links(self) -> Optional[List[Dict[str, Any]]]:
         """Function returns test run links."""
         return self.test_run_links
+
+    def get_link_patterns(self) -> Dict[str, str]:
+        """Function returns Allure link patterns (type -> URL template)."""
+        return self.link_patterns
 
     def get_rabbitmq_url(self):
         """Function returns rabbit mq url."""
@@ -201,6 +210,14 @@ class Configurator:
             dest="set_testrun_links",
             metavar='[{"url":"https://ci.example/jobs/1","title":"CI Job","type":"Related"}]',
             help='Set test run links as JSON array (url required; title/description/type optional)'
+        )
+        self.parser.add_argument(
+            '-lp',
+            '--linkpatterns',
+            action="store",
+            dest="set_link_patterns",
+            metavar='{"issue":"https://jira.example/browse/{}","tms":"https://tms.example/{}"}',
+            help='Set Allure link patterns as JSON object (type -> URL template with {})'
         )
         self.parser.add_argument(
             '-cv',
@@ -344,6 +361,9 @@ class Configurator:
         if 'TMS_TEST_RUN_LINKS' in os.environ.keys():
             self.config.set(CONFIG_SECTION, CONFIG_TEST_RUN_LINKS, os.environ.get('TMS_TEST_RUN_LINKS'))
 
+        if 'TMS_LINK_PATTERNS' in os.environ.keys():
+            self.config.set(CONFIG_SECTION, CONFIG_LINK_PATTERNS, os.environ.get('TMS_LINK_PATTERNS'))
+
         if 'MINIO_API_HOST' in os.environ.keys():
             self.config.set(MINIO_CONFIG_SECTION, MINIO_CONFIG_URL, os.environ.get('MINIO_API_HOST'))
 
@@ -414,6 +434,9 @@ class Configurator:
         if args.set_testrun_links:
             self.config.set(CONFIG_SECTION, CONFIG_TEST_RUN_LINKS, args.set_testrun_links)
 
+        if args.set_link_patterns:
+            self.config.set(CONFIG_SECTION, CONFIG_LINK_PATTERNS, args.set_link_patterns)
+
         if args.set_cert_validation:
             self.config.set(CONFIG_SECTION, CONFIG_CERT_VALIDATION, args.set_cert_validation.lower())
 
@@ -469,3 +492,14 @@ class Configurator:
 
         self.test_run_tags = parse_tags(tags_raw)
         self.test_run_links = parse_links(links_raw)
+
+    def __resolve_link_patterns(self) -> None:
+        patterns = load_allure_properties_patterns(self.path_to_results)
+
+        raw = None
+        if self.config.has_option(CONFIG_SECTION, CONFIG_LINK_PATTERNS):
+            raw = self.config.get(CONFIG_SECTION, CONFIG_LINK_PATTERNS)
+
+        explicit = parse_link_patterns(raw)
+        patterns.update(explicit)
+        self.link_patterns = patterns
