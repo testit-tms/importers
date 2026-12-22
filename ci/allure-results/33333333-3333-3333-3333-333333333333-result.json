@@ -1,0 +1,12 @@
+{
+  "uuid": "33333333-3333-3333-3333-333333333333",
+  "historyId": "e2e-skipped",
+  "name": "E2E skipped",
+  "fullName": "e2e.Importer#test_skipped",
+  "status": "skipped",
+  "start": 1700000003000,
+  "stop": 1700000003100,
+  "labels": [
+    {"name": "suite", "value": "e2e"}
+  ]
+}

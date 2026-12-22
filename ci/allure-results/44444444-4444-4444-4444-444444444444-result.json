@@ -1,0 +1,17 @@
+{
+  "uuid": "44444444-4444-4444-4444-444444444444",
+  "historyId": "e2e-links",
+  "name": "E2E short links and work item",
+  "fullName": "e2e.Importer#test_links",
+  "status": "passed",
+  "start": 1700000004000,
+  "stop": 1700000004500,
+  "labels": [
+    {"name": "suite", "value": "e2e"},
+    {"name": "testcase", "value": "__WI_GLOBAL_ID__"}
+  ],
+  "links": [
+    {"type": "issue", "url": "BUG-88", "name": "Short issue"},
+    {"type": "tms", "url": "TESTIT-201", "name": "Short tms"}
+  ]
+}

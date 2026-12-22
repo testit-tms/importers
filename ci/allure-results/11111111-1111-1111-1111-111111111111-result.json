@@ -1,0 +1,30 @@
+{
+  "uuid": "11111111-1111-1111-1111-111111111111",
+  "historyId": "e2e-passed",
+  "name": "E2E passed with steps",
+  "fullName": "e2e.Importer#test_passed",
+  "status": "passed",
+  "start": 1700000000000,
+  "stop": 1700000001500,
+  "description": "Passed importer e2e case",
+  "labels": [
+    {"name": "suite", "value": "e2e"},
+    {"name": "tag", "value": "smoke"},
+    {"name": "package", "value": "e2e"}
+  ],
+  "parameters": [{"name": "browser", "value": "chrome"}],
+  "steps": [
+    {
+      "name": "Open page",
+      "status": "passed",
+      "start": 1700000000000,
+      "stop": 1700000000500,
+      "steps": [
+        {"name": "Wait ready", "status": "passed", "start": 1700000000100, "stop": 1700000000400}
+      ]
+    }
+  ],
+  "attachments": [
+    {"name": "log", "source": "e2e-attachment.txt", "type": "text/plain"}
+  ]
+}
