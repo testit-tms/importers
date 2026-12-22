@@ -1,6 +1,6 @@
 from setuptools import find_packages, setup
 
-VERSION = "1.18.4"
+VERSION = "1.18.5"
 
 setup(
     name='testit-importer-allure',
