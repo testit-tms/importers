@@ -1,0 +1,57 @@
+name: E2E
+run-name: "#${{ github.run_number }} e2e by ${{ github.triggering_actor }}"
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  TMS_URL: ${{ secrets.TESTIT_URL }}
+  TMS_PRIVATE_TOKEN: ${{ secrets.TESTIT_PRIVATE_TOKEN }}
+  TMS_CERT_VALIDATION: false
+
+concurrency:
+  group: e2e-${{ github.repository }}-pr-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install importer
+        working-directory: testit-importer-allure
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Prepare CI project name
+        run: |
+          if [ -z "${TMS_URL}" ] || [ -z "${TMS_PRIVATE_TOKEN}" ]; then
+            echo "TESTIT_URL / TESTIT_PRIVATE_TOKEN secrets are required" >&2
+            exit 1
+          fi
+          REPO_SLUG="${GITHUB_REPOSITORY##*/}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            PROJECT_NAME="ci-${REPO_SLUG}-run-${{ github.run_id }}"
+          else
+            PROJECT_NAME="ci-${REPO_SLUG}-pr-${{ github.event.pull_request.number }}"
+          fi
+          echo "TMS_CI_PROJECT_NAME=${PROJECT_NAME}" >> "$GITHUB_ENV"
+
+      - name: Archive leftover CI project
+        run: python3 ci/e2e.py prepare
+
+      - name: Import Allure fixture and validate
+        run: python3 ci/e2e.py run
+
+      - name: Archive workflow_dispatch CI project
+        if: always() && github.event_name == 'workflow_dispatch' && env.TMS_CI_PROJECT_NAME != ''
+        run: python3 ci/e2e.py cleanup-name

@@ -22,3 +22,7 @@ The repository contains new versions of importers.
 | Cloud   | 1.18.5         |
 
  1. [Allure Importer](https://github.com/testit-tms/importers/tree/main/testit-importer-allure)
+
+## E2E
+
+GitHub Actions job `E2E` imports `ci/allure-results` into a dedicated CI project on the stand from secrets `TESTIT_URL` and `TESTIT_PRIVATE_TOKEN`, then checks autotests, results, links and work-item binding.

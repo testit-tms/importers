@@ -1,0 +1,17 @@
+{
+  "uuid": "22222222-2222-2222-2222-222222222222",
+  "historyId": "e2e-failed",
+  "name": "E2E failed",
+  "fullName": "e2e.Importer#test_failed",
+  "status": "failed",
+  "start": 1700000002000,
+  "stop": 1700000002500,
+  "statusDetails": {
+    "message": "assert 1 == 2",
+    "trace": "AssertionError: assert 1 == 2"
+  },
+  "labels": [
+    {"name": "suite", "value": "e2e"},
+    {"name": "tag", "value": "smoke"}
+  ]
+}
