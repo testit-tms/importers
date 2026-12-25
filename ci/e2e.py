@@ -12,6 +12,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from testit_importer_allure.http_retry import with_http_retries
+
 ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / "allure-results"
 EXPECTED = {
@@ -35,26 +37,29 @@ def env(name: str) -> str:
 
 
 def request(method: str, path: str, body: dict | None = None):
-    data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(
-        f"{env('TMS_URL').rstrip('/')}{path}",
-        data=data,
-        method=method,
-        headers={
-            "Authorization": f"PrivateToken {env('TMS_PRIVATE_TOKEN')}",
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            raw = resp.read()
-            return json.loads(raw) if raw else None
-    except urllib.error.HTTPError as ex:
-        if ex.code == 404:
-            return None
-        detail = ex.read().decode(errors="replace")
-        raise SystemExit(f"{method} {path} -> {ex.code}: {detail}") from ex
+    def once():
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(
+            f"{env('TMS_URL').rstrip('/')}{path}",
+            data=data,
+            method=method,
+            headers={
+                "Authorization": f"PrivateToken {env('TMS_PRIVATE_TOKEN')}",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as ex:
+            if ex.code == 404:
+                return None
+            detail = ex.read().decode(errors="replace")
+            raise SystemExit(f"{method} {path} -> {ex.code}: {detail}") from ex
+
+    return with_http_retries(once, label=f"{method} {path}")
 
 
 def search_projects(name: str | None = None, deleted: bool = False) -> list[dict]:
