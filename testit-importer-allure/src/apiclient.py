@@ -27,8 +27,13 @@ from adapters_api.model.link_type import LinkType
 from adapters_api.model.update_link_api_model import UpdateLinkApiModel
 
 from .html_escape_utils import HtmlEscapeUtils
+from .http_retry import RetryingApiClientMixin
 from .models.link_type import LinkType as ImporterLinkType
 from .test_run_meta import merge_links, merge_tags
+
+
+class RetryingApiClient(RetryingApiClientMixin, TmsClient):
+    """Adapters OpenAPI client with TMS network retries."""
 
 
 # TODO: Use bulk-methods after refactoring the importer.py
@@ -42,7 +47,7 @@ class ApiClient:
         if cert_validation == 'false':
             client_config.verify_ssl = False
 
-        client = TmsClient(configuration=client_config)
+        client = RetryingApiClient(configuration=client_config)
         logging.basicConfig(format='%(levelname)s:%(message)s', level=logging.INFO)
         self.__test_run_api = TestRunsApi(api_client=client)
         self.__autotest_api = AutoTestsApi(api_client=client)
