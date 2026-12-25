@@ -5,12 +5,34 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+MAX_ATTEMPTS = 15
+BACKOFF_MS = (1000, 2000) + (4000,) * 12
+NETWORK_MARKERS = (
+    "connection reset",
+    "connection aborted",
+    "connection refused",
+    "broken pipe",
+    "timed out",
+    "timeout",
+    "temporarily unavailable",
+    "network is unreachable",
+    "remote end closed",
+    "eof occurred",
+    "protocolerror",
+    "maxretryerror",
+    "urlerror",
+    "sslerror",
+)
 
 ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / "allure-results"
@@ -34,27 +56,70 @@ def env(name: str) -> str:
     return value
 
 
+def is_transient(error: BaseException) -> bool:
+    current: BaseException | None = error
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, urllib.error.HTTPError):
+            return False
+        if isinstance(
+            current,
+            (TimeoutError, ConnectionError, ssl.SSLError, socket.timeout, urllib.error.URLError, OSError),
+        ):
+            return True
+        current = current.__cause__ or current.__context__
+    text = str(error).lower()
+    return any(marker in text for marker in NETWORK_MARKERS)
+
+
+def looks_like_network(text: str) -> bool:
+    lower = text.lower()
+    return any(marker in lower for marker in NETWORK_MARKERS)
+
+
+def retry_network(label: str, action):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return action()
+        except Exception as ex:
+            if not is_transient(ex) or attempt >= MAX_ATTEMPTS:
+                if is_transient(ex):
+                    raise SystemExit(f"TMS {label} failed after {attempt} attempts: {ex}") from ex
+                raise
+            delay_ms = BACKOFF_MS[attempt - 1]
+            print(
+                f"TMS {label} failed (attempt {attempt}/{MAX_ATTEMPTS}): "
+                f"{type(ex).__name__}: {ex}; retry in {delay_ms}ms"
+            )
+            time.sleep(delay_ms / 1000)
+    raise SystemExit(f"TMS {label} failed after {MAX_ATTEMPTS} attempts")
+
+
 def request(method: str, path: str, body: dict | None = None):
-    data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(
-        f"{env('TMS_URL').rstrip('/')}{path}",
-        data=data,
-        method=method,
-        headers={
-            "Authorization": f"PrivateToken {env('TMS_PRIVATE_TOKEN')}",
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            raw = resp.read()
-            return json.loads(raw) if raw else None
-    except urllib.error.HTTPError as ex:
-        if ex.code == 404:
-            return None
-        detail = ex.read().decode(errors="replace")
-        raise SystemExit(f"{method} {path} -> {ex.code}: {detail}") from ex
+    def once():
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(
+            f"{env('TMS_URL').rstrip('/')}{path}",
+            data=data,
+            method=method,
+            headers={
+                "Authorization": f"PrivateToken {env('TMS_PRIVATE_TOKEN')}",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as ex:
+            if ex.code == 404:
+                return None
+            detail = ex.read().decode(errors="replace")
+            raise SystemExit(f"{method} {path} -> {ex.code}: {detail}") from ex
+
+    return retry_network(f"{method} {path}", once)
 
 
 def search_projects(name: str | None = None, deleted: bool = False) -> list[dict]:
@@ -161,15 +226,22 @@ def run_importer(results_dir: Path, project_id: str, configuration_id: str) -> s
         "--linkpatterns", json.dumps(LINK_PATTERNS),
         "--certvalidation", "false",
     ]
-    proc = subprocess.run(cmd, env=env_vars, capture_output=True, text=True)
-    sys.stdout.write(proc.stdout)
-    sys.stderr.write(proc.stderr)
-    if proc.returncode:
-        raise SystemExit(f"Importer failed with code {proc.returncode}")
-    for line in (proc.stdout + proc.stderr).splitlines():
-        if 'Created test run "' in line:
-            return line.split('Created test run "')[1].split('"')[0]
-    raise SystemExit("Importer did not print created test run id")
+    def once():
+        proc = subprocess.run(cmd, env=env_vars, capture_output=True, text=True)
+        sys.stdout.write(proc.stdout)
+        sys.stderr.write(proc.stderr)
+        if proc.returncode:
+            output = f"{proc.stdout}\n{proc.stderr}"
+            message = f"Importer failed with code {proc.returncode}"
+            if looks_like_network(output):
+                raise ConnectionError(message)
+            raise SystemExit(message)
+        for line in (proc.stdout + proc.stderr).splitlines():
+            if 'Created test run "' in line:
+                return line.split('Created test run "')[1].split('"')[0]
+        raise SystemExit("Importer did not print created test run id")
+
+    return retry_network("importer", once)
 
 
 def autotest_by_external_id(project_id: str, external_id: str) -> dict:

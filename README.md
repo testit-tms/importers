@@ -25,4 +25,4 @@ The repository contains new versions of importers.
 
 ## E2E
 
-GitHub Actions job `E2E` imports `ci/allure-results` into a dedicated CI project on the stand from secrets `TESTIT_URL` and `TESTIT_PRIVATE_TOKEN`, then checks autotests, results, links and work-item binding.
+GitHub Actions job `E2E` imports `ci/allure-results` into a dedicated CI project on the stand from secrets `TESTIT_URL` and `TESTIT_PRIVATE_TOKEN`, then checks autotests, results, links and work-item binding. Transient network errors are retried with backoff.
